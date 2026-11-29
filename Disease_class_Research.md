@@ -7,6 +7,7 @@ The objective of this research is to examine the disease treatment labels, wheat
 2. Crop and Disease Context
 
 - Crop: Durum wheat (Triticum turgidum subsp. durum)
+- 
 
 3. Treatment Classes
 
@@ -75,3 +76,5 @@ VNIR and SWIR spectral measurements may provide complementary information for an
 The dataset contains 279 valid sample records with infected and non-infected treatment labels, two durum wheat genotypes and confidence information based on visual symptom evaluation.
 
 The verified metadata provides a foundation for hyperspectral wheat disease classification research using VNIR and SWIR measurements.
+
+VINR and SWIR sample Distribution Genotype 
