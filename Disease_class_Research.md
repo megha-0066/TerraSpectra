@@ -78,3 +78,15 @@ The dataset contains 279 valid sample records with infected and non-infected tre
 The verified metadata provides a foundation for hyperspectral wheat disease classification research using VNIR and SWIR measurements.
 
 VINR and SWIR sample Distribution Genotype 
+
+## 11. Research Limitations
+
+- Spectral measurements may be affected by environmental factors.
+- Visual disease labels may contain uncertainty.
+- Dataset size can influence model evaluation.
+- Data leakage should be avoided during model training.
+- Further validation is required for reliable classification.
+
+### Conclusion
+Understanding dataset limitations helps improve the reliability
+of future hyperspectral disease classification research.
