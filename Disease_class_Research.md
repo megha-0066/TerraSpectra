@@ -90,3 +90,16 @@ VINR and SWIR sample Distribution Genotype
 ### Conclusion
 Understanding dataset limitations helps improve the reliability
 of future hyperspectral disease classification research.
+
+## 12. Dataset Characteristics
+
+- Total samples: 279
+- Treatment classes: Infected and Non-infected
+- Genotypes: EPO_67 and EPO_68
+- Crop: Durum wheat
+- Pathogen: Zymoseptoria tritici
+- Imaging regions: VNIR and SWIR
+- Confidence levels: 1 and 2
+- Metadata columns: 6
+- Missing metadata values: 0
+- Classification type: Binary classification
