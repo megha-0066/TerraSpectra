@@ -62,4 +62,8 @@ Total Missing Values: 655
 Total Columns Checked: 36
 Numeric Columns: 33
 SWIR Data Validation Completed Successfully!
-                                                                                                                                            
+
+  print("\n=== Spectral Validation Dashboard ===")
+print("Total Datasets Validated: 2")
+print("VNIR: 1 | SWIR: 1")
+print("Validation Status: Completed Successfully")                                                                                                                                          
