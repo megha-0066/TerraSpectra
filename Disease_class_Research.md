@@ -103,3 +103,10 @@ of future hyperspectral disease classification research.
 - Metadata columns: 6
 - Missing metadata values: 0
 - Classification type: Binary classification
+
+13 VNIR and SWIR Data Overview
+Explain the two hyperspectral imaging regions.
+VNIR (Visible and Near-Infrared): Captures spectral information in the visible and near-infrared regions.
+SWIR (Short-Wave Infrared): Captures spectral information in the short-wave infrared region.
+Both regions may provide complementary spectral information for studying wheat leaf conditions.
+Combining both regions may help investigate differences between infected and non-infected samples.
