@@ -6,6 +6,11 @@ import plotly.graph_objects as go
 from app.components.header import render_header, render_hero
 
 
+def get_wavelength(column):
+    numbers = re.findall(r"\d+(?:\.\d+)?", str(column))
+    return float(numbers[-1]) if numbers else None
+
+
 def render():
 
     render_header(
@@ -28,7 +33,8 @@ def render():
         return
 
     st.success(
-        f"Using dataset: {st.session_state.get('hyperspectral_filename', 'Uploaded CSV')}"
+        f"Using dataset: "
+        f"{st.session_state.get('hyperspectral_filename', 'Uploaded CSV')}"
     )
 
     spectral_columns = [
@@ -73,7 +79,14 @@ def render():
         st.warning("No columns available for this region.")
         return
 
-    selected_columns = sorted(selected_columns)
+    selected_columns = sorted(
+        selected_columns,
+        key=lambda column: (
+            get_wavelength(column) is None,
+            get_wavelength(column) or 0,
+            str(column)
+        )
+    )
 
     chosen_columns = st.multiselect(
         "Select spectral columns",
@@ -90,28 +103,61 @@ def render():
         errors="coerce"
     )
 
+    # Spectral data quality
+    st.markdown("---")
+    st.markdown("## Spectral Data Quality")
+
+    missing_counts = numeric_data.isna().sum()
+    valid_counts = numeric_data.notna().sum()
+
+    quality_report = pd.DataFrame({
+        "Spectral Feature": chosen_columns,
+        "Valid Samples": valid_counts.values,
+        "Missing Values": missing_counts.values,
+        "Missing Percentage": (
+            missing_counts.values / len(df) * 100
+        ).round(2)
+    })
+
+    quality_col1, quality_col2 = st.columns(2)
+
+    quality_col1.metric(
+        "Total Valid Measurements",
+        f"{int(valid_counts.sum()):,}"
+    )
+
+    quality_col2.metric(
+        "Total Missing Measurements",
+        f"{int(missing_counts.sum()):,}"
+    )
+
+    st.dataframe(
+        quality_report,
+        use_container_width=True
+    )
+
+    # Spectral signature
     average_values = numeric_data.mean()
 
-    def get_wavelength(column):
-        numbers = re.findall(r"\d+(?:\.\d+)?", str(column))
-        return float(numbers[-1]) if numbers else None
+    st.markdown("---")
+    st.markdown("## Dataset-Based Spectral Signature")
 
-    wavelengths = [
-        get_wavelength(column) for column in chosen_columns
-    ]
+    plot_data = pd.DataFrame({
+        "Feature": chosen_columns,
+        "Wavelength": [
+            get_wavelength(column) for column in chosen_columns
+        ],
+        "Mean Reflectance": average_values.values
+    })
 
-    if all(value is not None for value in wavelengths):
-        plot_data = pd.DataFrame({
-            "Wavelength": wavelengths,
-            "Reflectance": average_values.values
-        }).sort_values("Wavelength")
-
+    if plot_data["Wavelength"].notna().all():
+        plot_data = plot_data.sort_values("Wavelength")
         x_values = plot_data["Wavelength"]
-        y_values = plot_data["Reflectance"]
+        y_values = plot_data["Mean Reflectance"]
         x_title = "Wavelength (nm)"
     else:
-        x_values = chosen_columns
-        y_values = average_values.values
+        x_values = plot_data["Feature"]
+        y_values = plot_data["Mean Reflectance"]
         x_title = "Spectral Feature"
 
     fig = go.Figure()
@@ -122,7 +168,8 @@ def render():
         mode="lines+markers",
         name="Mean Spectral Signature",
         line=dict(color="#c5f36a", width=3),
-        marker=dict(size=6)
+        marker=dict(size=6),
+        connectgaps=False
     ))
 
     fig.update_layout(
@@ -137,21 +184,58 @@ def render():
         margin=dict(l=30, r=20, t=30, b=40)
     )
 
-    st.markdown("## Dataset-Based Spectral Signature")
-
     st.plotly_chart(
         fig,
         use_container_width=True
     )
 
     st.caption(
-        "Mean values calculated from the uploaded dataset. "
-        "This is not an ML disease prediction."
+        "Mean values are calculated from available numeric measurements. "
+        "This visualization does not represent an ML disease prediction."
     )
 
-    st.markdown("## Spectral Statistics")
+    # Statistical analysis
+    st.markdown("---")
+    st.markdown("## Advanced Spectral Statistics")
+
+    statistics = numeric_data.describe().T.reset_index()
+    statistics = statistics.rename(
+        columns={"index": "Spectral Feature"}
+    )
+
+    statistics = statistics.rename(columns={
+        "count": "Valid Samples",
+        "mean": "Mean",
+        "std": "Standard Deviation",
+        "min": "Minimum",
+        "25%": "25th Percentile",
+        "50%": "Median",
+        "75%": "75th Percentile",
+        "max": "Maximum"
+    })
 
     st.dataframe(
-        numeric_data.describe().round(4),
+        statistics.round(4),
         use_container_width=True
+    )
+
+    # Downloadable report
+    st.markdown("---")
+    st.markdown("## Export Spectral Analysis Report")
+
+    downloadable_report = quality_report.merge(
+        statistics,
+        on="Spectral Feature",
+        how="left"
+    )
+
+    csv_data = downloadable_report.to_csv(
+        index=False
+    ).encode("utf-8")
+
+    st.download_button(
+        label="Download Spectral Analysis Report",
+        data=csv_data,
+        file_name="terraspectra_spectral_analysis_report.csv",
+        mime="text/csv"
     )
