@@ -110,3 +110,9 @@ VNIR (Visible and Near-Infrared): Captures spectral information in the visible a
 SWIR (Short-Wave Infrared): Captures spectral information in the short-wave infrared region.
 Both regions may provide complementary spectral information for studying wheat leaf conditions.
 Combining both regions may help investigate differences between infected and non-infected samples.
+
+14. VNIR and SWIR Data Comparison
+Compare VNIR and SWIR spectral datasets.
+Examine their sample counts and data dimensions.
+Identify similarities and differences between both datasets.
+Understand how both spectral regions contribute to wheat disease classification.
