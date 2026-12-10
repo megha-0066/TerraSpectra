@@ -720,3 +720,5 @@
 
 Data quality report saved successfully!
 All dataset validation checks completed!
+data_quality(vnir, \"VNIR\")\n",
+        "data_quality(swir, \"SWIR\")\n",
