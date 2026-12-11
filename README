@@ -1,19 +1,26 @@
-TerraSpectra – Hyperspectral Crop Disease Forecasting
+TerraSpectra – Hyperspectral Crop Disease 
+🌾 TerraSpectra – Wheat Disease Classification
 
-Project Introduction
+Project Overview
 
-TerraSpectra is a machine learning-based project focused on forecasting and identifying crop diseases using hyperspectral imaging technology.
+TerraSpectra is a Machine Learning project that uses hyperspectral imaging to identify healthy and infected wheat samples.
 
-The project aims to analyze hyperspectral data to detect changes in crop health and identify possible disease symptoms at an early stage. By combining data analysis, image processing, and machine learning techniques, TerraSpectra aims to support accurate crop disease prediction and help farmers make better agricultural decisions.
+Objective
 
-Our goal is to develop a reliable and efficient approach for early crop disease detection, improving crop health monitoring and supporting smart agriculture.
+To classify wheat into Infected and Non-Infected categories.
 
-Project Objective
+Dataset
 
-- Analyze hyperspectral crop data.
-- Identify patterns related to crop health and diseases.
-- Explore machine learning techniques for disease forecasting.
-- Support early detection of crop diseases.
-- Contribute to smart and sustainable agriculture.
-To develop a robust machine learning pipeline for early-stage crop disease forecasting using VNIR and SWIR hyperspectral data validation and preprocessing.
-spectral checks and SWIR graphs updated
+- Data_description.csv
+- VNIR_data.csv
+- SWIR_data.csv
+
+Total Samples: 279 (139 Infected, 140 Non-Infected).
+
+Technologies
+
+Python, Pandas, NumPy, Matplotlib and Scikit-learn.
+
+Expected Outcome
+
+To support wheat disease detection using hyperspectral data and Machine Learning.
