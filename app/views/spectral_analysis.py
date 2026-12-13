@@ -194,6 +194,380 @@ def render():
         "This visualization does not represent an ML disease prediction."
     )
 
+
+    # Individual Sample Analysis
+    st.markdown("---")
+    st.markdown("## Individual Sample Analysis")
+
+    st.write(
+        "Select an individual crop sample to inspect its spectral "
+        "signature and compare it with the dataset average."
+    )
+
+    sample_position = st.selectbox(
+        "Select Crop Sample",
+        options=list(range(len(df))),
+        format_func=lambda position: (
+            f"Sample {position + 1} | Dataset Row: {df.index[position]}"
+        ),
+        key="individual_sample_selector"
+    )
+
+    sample = df.iloc[sample_position]
+
+    st.markdown("### Selected Sample Information")
+
+    # Display non-spectral metadata
+    metadata_columns = [
+        col for col in df.columns
+        if col not in spectral_columns
+    ]
+
+    if metadata_columns:
+        metadata = pd.DataFrame({
+            "Attribute": metadata_columns,
+            "Value": [
+                str(sample[col]) if pd.notna(sample[col]) else "Missing"
+                for col in metadata_columns
+            ]
+        })
+
+        st.dataframe(
+            metadata,
+            use_container_width=True,
+            hide_index=True
+        )
+    else:
+        st.info("No additional metadata columns are available.")
+
+    # Individual sample measurements
+    sample_values = pd.to_numeric(
+        sample[chosen_columns],
+        errors="coerce"
+    )
+
+    dataset_means = numeric_data.mean()
+
+    comparison = pd.DataFrame({
+        "Spectral Feature": chosen_columns,
+        "Sample Value": sample_values.values,
+        "Dataset Average": dataset_means.values
+    })
+
+    comparison["Difference"] = (
+        comparison["Sample Value"] - comparison["Dataset Average"]
+    )
+
+    valid_comparison = comparison.dropna(
+        subset=["Sample Value", "Dataset Average"]
+    )
+
+    sample_col1, sample_col2, sample_col3 = st.columns(3)
+
+    sample_col1.metric(
+        "Valid Measurements",
+        f"{int(sample_values.notna().sum()):,}"
+    )
+
+    sample_col2.metric(
+        "Missing Measurements",
+        f"{int(sample_values.isna().sum()):,}"
+    )
+
+    sample_col3.metric(
+        "Average Sample Value",
+        (
+            f"{sample_values.mean():.4f}"
+            if sample_values.notna().any()
+            else "Unavailable"
+        )
+    )
+
+    # Individual spectral signature comparison
+    st.markdown("### Individual vs Dataset Average")
+
+    if valid_comparison.empty:
+        st.warning(
+            "No valid measurements are available for this sample "
+            "and the selected spectral features."
+        )
+    else:
+        comparison["Wavelength"] = comparison[
+            "Spectral Feature"
+        ].apply(get_wavelength)
+
+        if comparison["Wavelength"].notna().all():
+            comparison = comparison.sort_values("Wavelength")
+            x_values = comparison["Wavelength"]
+            x_title = "Wavelength (nm)"
+        else:
+            x_values = comparison["Spectral Feature"]
+            x_title = "Spectral Feature"
+
+        fig = go.Figure()
+
+        fig.add_trace(go.Scatter(
+            x=x_values,
+            y=comparison["Sample Value"],
+            mode="lines+markers",
+            name="Selected Sample",
+            line=dict(color="#c5f36a", width=3),
+            connectgaps=False
+        ))
+
+        fig.add_trace(go.Scatter(
+            x=x_values,
+            y=comparison["Dataset Average"],
+            mode="lines+markers",
+            name="Dataset Average",
+            line=dict(color="#55aaff", width=2, dash="dash"),
+            connectgaps=False
+        ))
+
+        fig.update_layout(
+            paper_bgcolor="#14231a",
+            plot_bgcolor="#14231a",
+            font=dict(color="#b5c7b8"),
+            height=450,
+            xaxis_title=x_title,
+            yaxis_title="Spectral Feature Value",
+            xaxis=dict(gridcolor="#293d30"),
+            yaxis=dict(gridcolor="#293d30"),
+            legend=dict(orientation="h", y=1.12),
+            margin=dict(l=30, r=20, t=50, b=40)
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+    # Individual sample statistics
+    st.markdown("### Individual Sample Statistics")
+
+    if sample_values.notna().any():
+        statistics = sample_values.describe().to_frame(
+            name="Sample Statistics"
+        )
+
+        st.dataframe(
+            statistics.round(4),
+            use_container_width=True
+        )
+    else:
+        st.info("No valid numeric measurements are available.")
+
+    # Download individual sample report
+    st.markdown("### Download Individual Sample Report")
+
+    report_data = comparison.drop(
+        columns=["Wavelength"],
+        errors="ignore"
+    )
+
+    report_csv = report_data.to_csv(
+        index=False
+    ).encode("utf-8")
+
+    st.download_button(
+        label="Download Sample Analysis Report",
+        data=report_csv,
+        file_name=f"terraspectra_sample_{sample_position + 1}_report.csv",
+        mime="text/csv",
+        key="individual_sample_download"
+    )
+
+    st.caption(
+        "This analysis compares actual sample measurements with dataset "
+        "averages. It does not generate disease predictions."
+    )
+
+    # Individual Sample Analysis
+    st.markdown("---")
+    st.markdown("## Individual Sample Analysis")
+
+    st.write(
+        "Select an individual crop sample to inspect its spectral "
+        "signature and compare it with the dataset average."
+    )
+
+    sample_position = st.selectbox(
+        "Select Crop Sample",
+        options=list(range(len(df))),
+        format_func=lambda position: (
+            f"Sample {position + 1} | Dataset Row: {df.index[position]}"
+        ),
+        key="individual_sample_selector"
+    )
+
+    sample = df.iloc[sample_position]
+
+    st.markdown("### Selected Sample Information")
+
+    # Display non-spectral metadata
+    metadata_columns = [
+        col for col in df.columns
+        if col not in spectral_columns
+    ]
+
+    if metadata_columns:
+        metadata = pd.DataFrame({
+            "Attribute": metadata_columns,
+            "Value": [
+                str(sample[col]) if pd.notna(sample[col]) else "Missing"
+                for col in metadata_columns
+            ]
+        })
+
+        st.dataframe(
+            metadata,
+            use_container_width=True,
+            hide_index=True
+        )
+    else:
+        st.info("No additional metadata columns are available.")
+
+    # Individual sample measurements
+    sample_values = pd.to_numeric(
+        sample[chosen_columns],
+        errors="coerce"
+    )
+
+    dataset_means = numeric_data.mean()
+
+    comparison = pd.DataFrame({
+        "Spectral Feature": chosen_columns,
+        "Sample Value": sample_values.values,
+        "Dataset Average": dataset_means.values
+    })
+
+    comparison["Difference"] = (
+        comparison["Sample Value"] - comparison["Dataset Average"]
+    )
+
+    valid_comparison = comparison.dropna(
+        subset=["Sample Value", "Dataset Average"]
+    )
+
+    sample_col1, sample_col2, sample_col3 = st.columns(3)
+
+    sample_col1.metric(
+        "Valid Measurements",
+        f"{int(sample_values.notna().sum()):,}"
+    )
+
+    sample_col2.metric(
+        "Missing Measurements",
+        f"{int(sample_values.isna().sum()):,}"
+    )
+
+    sample_col3.metric(
+        "Average Sample Value",
+        (
+            f"{sample_values.mean():.4f}"
+            if sample_values.notna().any()
+            else "Unavailable"
+        )
+    )
+
+    # Individual spectral signature comparison
+    st.markdown("### Individual vs Dataset Average")
+
+    if valid_comparison.empty:
+        st.warning(
+            "No valid measurements are available for this sample "
+            "and the selected spectral features."
+        )
+    else:
+        comparison["Wavelength"] = comparison[
+            "Spectral Feature"
+        ].apply(get_wavelength)
+
+        if comparison["Wavelength"].notna().all():
+            comparison = comparison.sort_values("Wavelength")
+            x_values = comparison["Wavelength"]
+            x_title = "Wavelength (nm)"
+        else:
+            x_values = comparison["Spectral Feature"]
+            x_title = "Spectral Feature"
+
+        fig = go.Figure()
+
+        fig.add_trace(go.Scatter(
+            x=x_values,
+            y=comparison["Sample Value"],
+            mode="lines+markers",
+            name="Selected Sample",
+            line=dict(color="#c5f36a", width=3),
+            connectgaps=False
+        ))
+
+        fig.add_trace(go.Scatter(
+            x=x_values,
+            y=comparison["Dataset Average"],
+            mode="lines+markers",
+            name="Dataset Average",
+            line=dict(color="#55aaff", width=2, dash="dash"),
+            connectgaps=False
+        ))
+
+        fig.update_layout(
+            paper_bgcolor="#14231a",
+            plot_bgcolor="#14231a",
+            font=dict(color="#b5c7b8"),
+            height=450,
+            xaxis_title=x_title,
+            yaxis_title="Spectral Feature Value",
+            xaxis=dict(gridcolor="#293d30"),
+            yaxis=dict(gridcolor="#293d30"),
+            legend=dict(orientation="h", y=1.12),
+            margin=dict(l=30, r=20, t=50, b=40)
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+    # Individual sample statistics
+    st.markdown("### Individual Sample Statistics")
+
+    if sample_values.notna().any():
+        statistics = sample_values.describe().to_frame(
+            name="Sample Statistics"
+        )
+
+        st.dataframe(
+            statistics.round(4),
+            use_container_width=True
+        )
+    else:
+        st.info("No valid numeric measurements are available.")
+
+    # Download individual sample report
+    st.markdown("### Download Individual Sample Report")
+
+    report_data = comparison.drop(
+        columns=["Wavelength"],
+        errors="ignore"
+    )
+
+    report_csv = report_data.to_csv(
+        index=False
+    ).encode("utf-8")
+
+    st.download_button(
+        label="Download Sample Analysis Report",
+        data=report_csv,
+        file_name=f"terraspectra_sample_{sample_position + 1}_report.csv",
+        mime="text/csv",
+        key="individual_sample_download"
+    )
+
+    st.caption(
+        "This analysis compares actual sample measurements with dataset "
+        "averages. It does not generate disease predictions."
+    )
     # Statistical analysis
     st.markdown("---")
     st.markdown("## Advanced Spectral Statistics")
@@ -239,3 +613,5 @@ def render():
         file_name="terraspectra_spectral_analysis_report.csv",
         mime="text/csv"
     )
+
+
