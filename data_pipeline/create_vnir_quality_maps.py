@@ -3,6 +3,12 @@ from pathlib import Path
 import numpy as np
 import spectral
 import matplotlib.pyplot as plt
+import pandas as pd
+
+
+# --------------------------------------------------
+# 1. PROJECT PATH CONFIGURATION
+# --------------------------------------------------
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,58 +21,114 @@ OUTPUT_FOLDER = (
 OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
 
 
+# --------------------------------------------------
+# 2. VNIR SPATIAL QUALITY ANALYSIS
+# --------------------------------------------------
+
 def create_quality_maps():
 
-    print("\nTERRASPECTRA: VNIR SPATIAL QUALITY MAPS")
-    print("=" * 55)
+    print("\nTERRASPECTRA: VNIR SPATIAL QUALITY ANALYSIS")
+    print("=" * 60)
+
+    # Check input file
+    if not HDR_PATH.exists():
+        raise FileNotFoundError(
+            f"VNIR header file not found: {HDR_PATH}"
+        )
 
     # Load hyperspectral image
+    print("\nLoading hyperspectral image...")
+
     image = spectral.open_image(str(HDR_PATH))
 
-    print("Loading hyperspectral cube...", flush=True)
-
-    cube = np.asarray(image.load())
+    cube = np.asarray(image.load(), dtype=np.float32)
 
     height, width, bands = cube.shape
 
-    ignore_value = float(
-        image.metadata.get("data ignore value", 4095)
+    print("\nIMAGE INFORMATION")
+    print("-" * 40)
+
+    print("Image height:", height)
+    print("Image width:", width)
+    print("Number of spectral bands:", bands)
+
+    # Read ignore value from metadata
+    ignore_value = image.metadata.get(
+        "data ignore value", 4095
     )
 
-    print("\nImage dimensions:", cube.shape)
+    ignore_value = float(ignore_value)
+
     print("Ignore value:", ignore_value)
 
-    # Identify invalid measurements
+
+    # --------------------------------------------------
+    # 3. IDENTIFY INVALID MEASUREMENTS
+    # --------------------------------------------------
+
     finite_mask = np.isfinite(cube)
 
     ignore_mask = cube == ignore_value
 
     zero_mask = cube == 0
 
-    # Count measurements for each spatial pixel
+    # Count invalid measurements per spatial pixel
+
     ignore_count = np.sum(ignore_mask, axis=2)
 
     zero_count = np.sum(zero_mask, axis=2)
 
-    valid_count = np.sum(
-        finite_mask & ~ignore_mask,
-        axis=2
+    nonfinite_count = np.sum(~finite_mask, axis=2)
+
+    # Valid measurements exclude:
+    # Ignore values, zero values, NaN and infinity
+
+    valid_mask = (
+        finite_mask
+        & ~ignore_mask
+        & ~zero_mask
     )
 
-    # Pixels containing at least one ignore value
-    invalid_pixel_map = ignore_count > 0
+    valid_count = np.sum(valid_mask, axis=2)
 
-    # Pixels containing at least one zero measurement
-    zero_pixel_map = zero_count > 0
+    invalid_count = bands - valid_count
 
-    # Fraction of bands with valid measurements
+    # Calculate valid spectral fraction
+
     valid_fraction = valid_count / bands
 
+    invalid_fraction = invalid_count / bands
+
+
+    # --------------------------------------------------
+    # 4. GENERATE SPATIAL QUALITY MASKS
+    # --------------------------------------------------
+
+    invalid_pixel_map = invalid_count > 0
+
+    zero_pixel_map = zero_count > 0
+
+    ignore_pixel_map = ignore_count > 0
+
+    nonfinite_pixel_map = nonfinite_count > 0
+
+    fully_valid_pixel_map = valid_count == bands
+
+
+    # --------------------------------------------------
+    # 5. QUALITY STATISTICS
+    # --------------------------------------------------
+
+    total_pixels = height * width
+
     print("\nSPATIAL QUALITY SUMMARY")
+    print("-" * 40)
+
+    print("Total spatial pixels:", total_pixels)
 
     print(
         "Pixels containing ignore values:",
-        np.sum(invalid_pixel_map)
+        np.sum(ignore_pixel_map)
     )
 
     print(
@@ -75,43 +137,195 @@ def create_quality_maps():
     )
 
     print(
-        "Pixels with all bands valid:",
-        np.sum(valid_count == bands)
+        "Pixels containing NaN/Inf values:",
+        np.sum(nonfinite_pixel_map)
     )
 
-    # Plot spatial quality maps
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    print(
+        "Pixels containing invalid measurements:",
+        np.sum(invalid_pixel_map)
+    )
+
+    print(
+        "Pixels with all bands valid:",
+        np.sum(fully_valid_pixel_map)
+    )
+
+    print(
+        "Average valid spectral fraction:",
+        round(np.mean(valid_fraction) * 100, 2),
+        "%"
+    )
+
+    print(
+        "Average invalid spectral fraction:",
+        round(np.mean(invalid_fraction) * 100, 2),
+        "%"
+    )
+
+
+    # --------------------------------------------------
+    # 6. CREATE SPATIAL QUALITY MAPS
+    # --------------------------------------------------
+
+    fig, axes = plt.subplots(
+        2, 3,
+        figsize=(17, 10)
+    )
 
     images = [
-        (ignore_count, "Ignore-value count per pixel"),
-        (zero_count, "Zero-value count per pixel"),
-        (valid_fraction, "Valid spectral measurement fraction"),
-        (invalid_pixel_map, "Pixels containing ignore values")
+
+        (
+            ignore_count,
+            "Ignore Value Count"
+        ),
+
+        (
+            zero_count,
+            "Zero Value Count"
+        ),
+
+        (
+            nonfinite_count,
+            "NaN / Inf Count"
+        ),
+
+        (
+            valid_fraction,
+            "Valid Spectral Fraction"
+        ),
+
+        (
+            invalid_fraction,
+            "Invalid Spectral Fraction"
+        ),
+
+        (
+            invalid_pixel_map,
+            "Invalid Pixel Distribution"
+        )
+
     ]
 
-    for ax, (data, title) in zip(axes.flat, images):
+    for ax, (data, title) in zip(
+        axes.flat, images
+    ):
 
-        plot = ax.imshow(data, cmap="viridis")
+        plot = ax.imshow(
+            data,
+            cmap="viridis",
+            interpolation="nearest"
+        )
 
-        ax.set_title(title)
-        ax.set_xlabel("Image width (pixels)")
-        ax.set_ylabel("Image height (pixels)")
+        ax.set_title(title, fontsize=11)
 
-        fig.colorbar(plot, ax=ax, fraction=0.046)
+        ax.set_xlabel("Image Width (pixels)")
+
+        ax.set_ylabel("Image Height (pixels)")
+
+        fig.colorbar(
+            plot,
+            ax=ax,
+            fraction=0.046
+        )
+
+    plt.suptitle(
+        "TERRASPECTRA - VNIR SPATIAL QUALITY MAPS",
+        fontsize=15,
+        fontweight="bold"
+    )
 
     plt.tight_layout()
 
-    output_path = OUTPUT_FOLDER / "vnir_spatial_quality_maps.png"
+    # Save spatial quality maps
 
-    plt.savefig(output_path, dpi=200)
+    output_path = (
+        OUTPUT_FOLDER /
+        "vnir_spatial_quality_maps.png"
+    )
+
+    plt.savefig(
+        output_path,
+        dpi=300,
+        bbox_inches="tight"
+    )
 
     plt.close()
 
     print("\nQUALITY MAP SAVED:")
     print(output_path)
 
-    print("\nSpatial quality analysis completed!")
 
+    # --------------------------------------------------
+    # 7. SAVE QUALITY STATISTICS AS CSV
+    # --------------------------------------------------
+
+    summary = {
+
+        "Metric": [
+            "Total Pixels",
+            "Pixels with Ignore Values",
+            "Pixels with Zero Values",
+            "Pixels with NaN/Inf Values",
+            "Pixels with Invalid Measurements",
+            "Pixels with All Bands Valid",
+            "Average Valid Fraction (%)",
+            "Average Invalid Fraction (%)"
+        ],
+
+        "Value": [
+
+            total_pixels,
+
+            int(np.sum(ignore_pixel_map)),
+
+            int(np.sum(zero_pixel_map)),
+
+            int(np.sum(nonfinite_pixel_map)),
+
+            int(np.sum(invalid_pixel_map)),
+
+            int(np.sum(fully_valid_pixel_map)),
+
+            round(np.mean(valid_fraction) * 100, 2),
+
+            round(np.mean(invalid_fraction) * 100, 2)
+
+        ]
+
+    }
+
+    df = pd.DataFrame(summary)
+
+    csv_path = (
+        OUTPUT_FOLDER /
+        "vnir_quality_summary.csv"
+    )
+
+    df.to_csv(
+        csv_path,
+        index=False
+    )
+
+    print("\nQUALITY REPORT SAVED:")
+    print(csv_path)
+
+
+    # --------------------------------------------------
+    # 8. COMPLETION
+    # --------------------------------------------------
+
+    print("\n" + "=" * 60)
+
+    print("VNIR SPATIAL QUALITY ANALYSIS COMPLETED!")
+
+    print("=" * 60)
+
+
+# --------------------------------------------------
+# MAIN EXECUTION
+# --------------------------------------------------
 
 if __name__ == "__main__":
+
     create_quality_maps()
