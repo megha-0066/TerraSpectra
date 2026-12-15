@@ -1,4 +1,4 @@
-﻿import re
+import re
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
@@ -381,6 +381,133 @@ def render():
         "This analysis compares actual sample measurements with dataset "
         "averages. It does not generate disease predictions."
     )
+
+
+    # Multi-Sample Spectral Comparison
+    st.markdown("---")
+    st.subheader("Multi-Sample Spectral Comparison")
+    st.write("Compare the spectral signatures of multiple crop samples.")
+
+    if len(df) < 2:
+        st.warning("At least two samples are required for comparison.")
+    else:
+        def get_sample_label(position):
+            sample_columns = ["Sample_ID", "Sample ID", "id"]
+            for column in sample_columns:
+                if column in df.columns:
+                    return f"{position}: {df.iloc[position][column]}"
+            return f"Sample {position + 1}"
+
+        selected_samples = st.multiselect(
+            "Select samples to compare (2–10)",
+            options=list(range(len(df))),
+            default=list(range(min(2, len(df)))),
+            format_func=get_sample_label,
+            max_selections=10,
+            key="multi_sample_selection"
+        )
+
+        comparison_region = st.selectbox(
+            "Select spectral region",
+            ["All", "VNIR", "SWIR"],
+            key="multi_sample_region"
+        )
+
+        comparison_columns = [
+            column for column in df.columns
+            if str(column).startswith(("VNIR_", "SWIR_"))
+        ]
+
+        if comparison_region == "VNIR":
+            comparison_columns = [
+                column for column in comparison_columns
+                if str(column).startswith("VNIR_")
+            ]
+        elif comparison_region == "SWIR":
+            comparison_columns = [
+                column for column in comparison_columns
+                if str(column).startswith("SWIR_")
+            ]
+
+        comparison_columns = [
+            column for column in comparison_columns
+            if pd.to_numeric(df[column], errors="coerce").notna().any()
+        ]
+
+        comparison_columns = sorted(
+            comparison_columns,
+            key=lambda column: (
+                get_wavelength(column)
+                if get_wavelength(column) is not None
+                else float("inf")
+            )
+        )
+
+        if len(selected_samples) < 2:
+            st.info("Please select at least two samples to compare.")
+        elif not comparison_columns:
+            st.warning("No suitable spectral columns found for this region.")
+        else:
+            comparison_data = (
+                df.iloc[selected_samples][comparison_columns]
+                .apply(pd.to_numeric, errors="coerce")
+                .reset_index(drop=True)
+            )
+
+            comparison_data = comparison_data.dropna(axis=1, how="all")
+
+            if comparison_data.empty or comparison_data.shape[1] == 0:
+                st.warning("No valid spectral measurements available.")
+            else:
+                fig = go.Figure()
+
+                wavelengths = [
+                    get_wavelength(column)
+                    if get_wavelength(column) is not None
+                    else column
+                    for column in comparison_data.columns
+                ]
+
+                for row_number, sample_position in enumerate(selected_samples):
+                    sample_values = comparison_data.iloc[row_number]
+
+                    fig.add_trace(go.Scatter(
+                        x=wavelengths,
+                        y=sample_values,
+                        mode="lines+markers",
+                        name=get_sample_label(sample_position),
+                        connectgaps=False
+                    ))
+
+                fig.update_layout(
+                    title="Spectral Signature Comparison",
+                    xaxis_title="Wavelength (nm)",
+                    yaxis_title="Reflectance / Spectral Value",
+                    hovermode="x unified",
+                    template="plotly_white",
+                    legend_title="Selected Samples"
+                )
+
+                st.plotly_chart(fig, width="stretch")
+
+                st.markdown("#### Comparison Data")
+                comparison_table = comparison_data.copy()
+                comparison_table.index = [
+                    get_sample_label(position)
+                    for position in selected_samples
+                ]
+
+                st.dataframe(comparison_table, width="stretch")
+
+                csv_data = comparison_table.to_csv().encode("utf-8")
+
+                st.download_button(
+                    label="Download Comparison CSV",
+                    data=csv_data,
+                    file_name="multi_sample_spectral_comparison.csv",
+                    mime="text/csv",
+                    key="download_multi_sample_comparison"
+                )
 
     # Statistical analysis
     st.markdown("---")
