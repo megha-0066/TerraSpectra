@@ -399,7 +399,7 @@ def render():
             return f"Sample {position + 1}"
 
         selected_samples = st.multiselect(
-            "Select samples to compare (2–10)",
+            "Select samples to compare (2â€“10)",
             options=list(range(len(df))),
             default=list(range(min(2, len(df)))),
             format_func=get_sample_label,
@@ -508,6 +508,174 @@ def render():
                     mime="text/csv",
                     key="download_multi_sample_comparison"
                 )
+
+
+    # Spectral Normalization
+    st.markdown("---")
+    st.subheader("Spectral Normalization")
+    st.write(
+        "Normalize spectral measurements to compare spectral patterns "
+        "across different crop samples."
+    )
+
+    normalization_region = st.selectbox(
+        "Select spectral region for normalization",
+        ["All", "VNIR", "SWIR"],
+        key="normalization_region"
+    )
+
+    normalization_columns = [
+        column for column in df.columns
+        if str(column).startswith(("VNIR_", "SWIR_"))
+    ]
+
+    if normalization_region == "VNIR":
+        normalization_columns = [
+            column for column in normalization_columns
+            if str(column).startswith("VNIR_")
+        ]
+    elif normalization_region == "SWIR":
+        normalization_columns = [
+            column for column in normalization_columns
+            if str(column).startswith("SWIR_")
+        ]
+
+    normalization_columns = [
+        column for column in normalization_columns
+        if pd.to_numeric(df[column], errors="coerce").notna().any()
+    ]
+
+    normalization_columns = sorted(
+        normalization_columns,
+        key=lambda column: (
+            get_wavelength(column)
+            if get_wavelength(column) is not None
+            else float("inf")
+        )
+    )
+
+    if not normalization_columns:
+        st.warning("No valid spectral columns found for normalization.")
+    else:
+        normalization_method = st.selectbox(
+            "Choose normalization method",
+            ["Min-Max Normalization", "Z-Score Standardization"],
+            key="normalization_method"
+        )
+
+        raw_normalization_data = (
+            df[normalization_columns]
+            .apply(pd.to_numeric, errors="coerce")
+            .reset_index(drop=True)
+        )
+
+        if normalization_method == "Min-Max Normalization":
+            row_min = raw_normalization_data.min(axis=1)
+            row_max = raw_normalization_data.max(axis=1)
+            row_range = (row_max - row_min).replace(0, 1)
+
+            normalized_data = raw_normalization_data.sub(
+                row_min, axis=0
+            ).div(row_range, axis=0)
+
+        else:
+            row_mean = raw_normalization_data.mean(axis=1)
+            row_std = raw_normalization_data.std(axis=1, ddof=0)
+            row_std = row_std.replace(0, 1)
+
+            normalized_data = raw_normalization_data.sub(
+                row_mean, axis=0
+            ).div(row_std, axis=0)
+
+        normalized_data = normalized_data.replace(
+            [float("inf"), float("-inf")], float("nan")
+        )
+
+        def get_normalization_label(position):
+            for column in ["Sample_ID", "Sample ID", "id"]:
+                if column in df.columns:
+                    return f"{position}: {df.iloc[position][column]}"
+            return f"Sample {position + 1}"
+
+        selected_normalization_samples = st.multiselect(
+            "Select samples to visualize",
+            options=list(range(len(df))),
+            default=list(range(min(3, len(df)))),
+            format_func=get_normalization_label,
+            max_selections=10,
+            key="normalization_samples"
+        )
+
+        if not selected_normalization_samples:
+            st.info("Select at least one sample to view normalized spectra.")
+        else:
+            sample_position = st.selectbox(
+                "Select sample for raw vs normalized comparison",
+                options=selected_normalization_samples,
+                format_func=get_normalization_label,
+                key="normalization_single_sample"
+            )
+
+            wavelengths = [
+                get_wavelength(column)
+                if get_wavelength(column) is not None
+                else column
+                for column in normalization_columns
+            ]
+
+            fig_normalization = go.Figure()
+
+            fig_normalization.add_trace(go.Scatter(
+                x=wavelengths,
+                y=raw_normalization_data.iloc[sample_position],
+                mode="lines+markers",
+                name="Raw Spectrum"
+            ))
+
+            fig_normalization.add_trace(go.Scatter(
+                x=wavelengths,
+                y=normalized_data.iloc[sample_position],
+                mode="lines+markers",
+                name="Normalized Spectrum"
+            ))
+
+            fig_normalization.update_layout(
+                title=f"Raw vs Normalized Spectrum - {get_normalization_label(sample_position)}",
+                xaxis_title="Wavelength (nm)",
+                yaxis_title="Spectral Value",
+                hovermode="x unified",
+                template="plotly_white"
+            )
+
+            st.plotly_chart(fig_normalization, width="stretch")
+
+            st.markdown("#### Normalized Spectral Data")
+
+            display_data = normalized_data.iloc[
+                selected_normalization_samples
+            ].copy()
+
+            display_data.index = [
+                get_normalization_label(position)
+                for position in selected_normalization_samples
+            ]
+
+            st.dataframe(display_data, width="stretch")
+
+            normalized_csv = normalized_data.copy()
+            normalized_csv.insert(
+                0,
+                "Sample",
+                [get_normalization_label(i) for i in range(len(df))]
+            )
+
+            st.download_button(
+                label="Download Normalized Dataset",
+                data=normalized_csv.to_csv(index=False).encode("utf-8"),
+                file_name="normalized_spectral_data.csv",
+                mime="text/csv",
+                key="download_normalized_spectral_data"
+            )
 
     # Statistical analysis
     st.markdown("---")
