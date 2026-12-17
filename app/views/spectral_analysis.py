@@ -2,6 +2,7 @@ import re
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
+from sklearn.ensemble import IsolationForest
 
 from app.components.header import render_header, render_hero
 
@@ -399,7 +400,7 @@ def render():
             return f"Sample {position + 1}"
 
         selected_samples = st.multiselect(
-            "Select samples to compare (2â€“10)",
+            "Select samples to compare (2ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“10)",
             options=list(range(len(df))),
             default=list(range(min(2, len(df)))),
             format_func=get_sample_label,
@@ -676,6 +677,180 @@ def render():
                 mime="text/csv",
                 key="download_normalized_spectral_data"
             )
+
+
+    # Spectral Anomaly Detection
+    st.markdown("---")
+    st.subheader("Spectral Anomaly Detection")
+    st.write(
+        "Identify samples with unusual spectral patterns using "
+        "the Isolation Forest machine learning algorithm."
+    )
+
+    anomaly_columns = [
+        column for column in df.columns
+        if str(column).startswith(("VNIR_", "SWIR_"))
+    ]
+
+    anomaly_region = st.selectbox(
+        "Select spectral region for anomaly detection",
+        ["All", "VNIR", "SWIR"],
+        key="anomaly_region"
+    )
+
+    if anomaly_region == "VNIR":
+        anomaly_columns = [
+            column for column in anomaly_columns
+            if str(column).startswith("VNIR_")
+        ]
+    elif anomaly_region == "SWIR":
+        anomaly_columns = [
+            column for column in anomaly_columns
+            if str(column).startswith("SWIR_")
+        ]
+
+    anomaly_data = (
+        df[anomaly_columns]
+        .apply(pd.to_numeric, errors="coerce")
+        if anomaly_columns else pd.DataFrame()
+    )
+
+    if anomaly_data.empty:
+        st.warning("No spectral columns available for anomaly detection.")
+    else:
+        anomaly_data = anomaly_data.dropna(axis=1, how="all")
+
+        valid_rows = anomaly_data.notna().any(axis=1)
+        model_data = anomaly_data.loc[valid_rows].copy()
+
+        if model_data.shape[0] < 3 or model_data.shape[1] == 0:
+            st.warning(
+                "At least three valid samples and one spectral feature "
+                "are required for anomaly detection."
+            )
+        else:
+            model_data = model_data.fillna(model_data.median())
+
+            contamination = st.slider(
+                "Expected proportion of anomalies (%)",
+                min_value=1,
+                max_value=20,
+                value=5,
+                key="anomaly_contamination"
+            )
+
+            if st.button(
+                "Run Anomaly Detection",
+                key="run_spectral_anomaly"
+            ):
+                anomaly_model = IsolationForest(
+                    n_estimators=100,
+                    contamination=contamination / 100,
+                    random_state=42
+                )
+
+                predictions = anomaly_model.fit_predict(model_data)
+
+                anomaly_scores = anomaly_model.decision_function(
+                    model_data
+                )
+
+                anomaly_results = pd.DataFrame({
+                    "Sample_Position": model_data.index,
+                    "Anomaly_Status": [
+                        "Anomaly" if prediction == -1 else "Normal"
+                        for prediction in predictions
+                    ],
+                    "Anomaly_Score": anomaly_scores
+                })
+
+                for sample_column in ["Sample_ID", "Sample ID", "id"]:
+                    if sample_column in df.columns:
+                        anomaly_results.insert(
+                            1,
+                            "Sample_ID",
+                            df.loc[
+                                model_data.index, sample_column
+                            ].values
+                        )
+                        break
+
+                anomaly_results = anomaly_results.reset_index(drop=True)
+
+                normal_count = int((predictions == 1).sum())
+                anomaly_count = int((predictions == -1).sum())
+
+                col1, col2, col3 = st.columns(3)
+
+                col1.metric("Total Samples", len(predictions))
+                col2.metric("Normal Samples", normal_count)
+                col3.metric("Anomalous Samples", anomaly_count)
+
+                st.markdown("#### Anomaly Detection Results")
+                st.dataframe(
+                    anomaly_results,
+                    width="stretch"
+                )
+
+                fig_anomaly = go.Figure()
+
+                for status, color_label in [
+                    ("Normal", "Normal Samples"),
+                    ("Anomaly", "Anomalous Samples")
+                ]:
+                    selected_results = anomaly_results[
+                        anomaly_results["Anomaly_Status"] == status
+                    ]
+
+                    fig_anomaly.add_trace(go.Scatter(
+                        x=selected_results["Sample_Position"],
+                        y=selected_results["Anomaly_Score"],
+                        mode="markers",
+                        name=color_label,
+                        marker={"size": 10},
+                        text=selected_results["Anomaly_Status"],
+                        hovertemplate=(
+                            "Sample Position: %{x}<br>"
+                            "Anomaly Score: %{y:.4f}<br>"
+                            "Status: %{text}<extra></extra>"
+                        )
+                    ))
+
+                fig_anomaly.update_layout(
+                    title="Spectral Anomaly Score Distribution",
+                    xaxis_title="Sample Position",
+                    yaxis_title="Isolation Forest Decision Score",
+                    template="plotly_white",
+                    hovermode="closest"
+                )
+
+                st.plotly_chart(
+                    fig_anomaly,
+                    width="stretch"
+                )
+
+                anomaly_csv = anomaly_results.to_csv(
+                    index=False
+                ).encode("utf-8")
+
+                st.download_button(
+                    label="Download Anomaly Detection Results",
+                    data=anomaly_csv,
+                    file_name="spectral_anomaly_results.csv",
+                    mime="text/csv",
+                    key="download_spectral_anomaly"
+                )
+
+                st.info(
+                    "Anomaly indicates an unusual spectral pattern. "
+                    "It does not automatically indicate crop disease."
+                )
+
+            else:
+                st.info(
+                    "Choose the spectral region and contamination "
+                    "percentage, then click Run Anomaly Detection."
+                )
 
     # Statistical analysis
     st.markdown("---")
