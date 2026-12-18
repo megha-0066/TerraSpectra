@@ -116,3 +116,11 @@ Compare VNIR and SWIR spectral datasets.
 Examine their sample counts and data dimensions.
 Identify similarities and differences between both datasets.
 Understand how both spectral regions contribute to wheat disease classification.
+
+## Disease Information
+
+Disease Name: Septoria Leaf Blotch
+
+Pathogen: Zymoseptoria tritici
+
+Strain: P1a
