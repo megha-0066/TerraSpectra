@@ -1,4 +1,4 @@
-import re
+﻿import re
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
@@ -400,7 +400,7 @@ def render():
             return f"Sample {position + 1}"
 
         selected_samples = st.multiselect(
-            "Select samples to compare (2ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“10)",
+            "Select samples to compare (2ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ10)",
             options=list(range(len(df))),
             default=list(range(min(2, len(df)))),
             format_func=get_sample_label,
@@ -852,6 +852,194 @@ def render():
                     "percentage, then click Run Anomaly Detection."
                 )
 
+    # Spectral Correlation Analysis
+    st.markdown("---")
+    st.markdown("## Spectral Correlation Analysis")
+
+    st.write(
+        "Explore relationships between selected spectral wavelengths "
+        "using Pearson correlation."
+    )
+
+    correlation_region = st.selectbox(
+        "Correlation spectral region",
+        ["All", "VNIR", "SWIR"],
+        key="correlation_region"
+    )
+
+    if correlation_region == "VNIR":
+        correlation_columns = [
+            col for col in chosen_columns
+            if str(col).upper().startswith("VNIR_")
+        ]
+    elif correlation_region == "SWIR":
+        correlation_columns = [
+            col for col in chosen_columns
+            if str(col).upper().startswith("SWIR_")
+        ]
+    else:
+        correlation_columns = chosen_columns.copy()
+
+    correlation_data = df[correlation_columns].apply(
+        pd.to_numeric,
+        errors="coerce"
+    ) if correlation_columns else pd.DataFrame()
+
+    if not correlation_data.empty:
+        correlation_data = correlation_data.dropna(axis=1, how="all")
+
+        correlation_data = correlation_data.loc[
+            :, correlation_data.nunique(dropna=True) > 1
+        ]
+
+    if len(correlation_data.columns) >= 2:
+        correlation_matrix = correlation_data.corr(
+            method="pearson",
+            min_periods=2
+        )
+
+        correlation_matrix = correlation_matrix.dropna(
+            axis=0,
+            how="all"
+        ).dropna(
+            axis=1,
+            how="all"
+        )
+
+        if len(correlation_matrix.columns) >= 2:
+            fig_correlation = go.Figure(
+                data=go.Heatmap(
+                    z=correlation_matrix.values,
+                    x=correlation_matrix.columns.tolist(),
+                    y=correlation_matrix.index.tolist(),
+                    colorscale="RdBu",
+                    zmin=-1,
+                    zmax=1,
+                    zmid=0,
+                    colorbar=dict(title="Correlation"),
+                    hovertemplate=(
+                        "Wavelength X: %{x}<br>"
+                        "Wavelength Y: %{y}<br>"
+                        "Correlation: %{z:.3f}<extra></extra>"
+                    )
+                )
+            )
+
+            fig_correlation.update_layout(
+                title="Spectral Wavelength Correlation Heatmap",
+                xaxis_title="Spectral Wavelength",
+                yaxis_title="Spectral Wavelength",
+                template="plotly_white",
+                height=650
+            )
+
+            st.plotly_chart(
+                fig_correlation,
+                width="stretch"
+            )
+
+            st.markdown("### Correlation Matrix")
+
+            st.dataframe(
+                correlation_matrix.round(3),
+                width="stretch"
+            )
+
+            matrix_csv = correlation_matrix.to_csv().encode("utf-8")
+
+            st.download_button(
+                label="Download Correlation Matrix",
+                data=matrix_csv,
+                file_name="spectral_correlation_matrix.csv",
+                mime="text/csv",
+                key="download_correlation_matrix"
+            )
+
+            st.markdown("### Highly Correlated Wavelength Pairs")
+
+            correlation_threshold = st.slider(
+                "Minimum absolute correlation",
+                min_value=0.50,
+                max_value=0.99,
+                value=0.80,
+                step=0.01,
+                key="correlation_threshold"
+            )
+
+            correlation_pairs = []
+
+            columns = correlation_matrix.columns.tolist()
+
+            for i in range(len(columns)):
+                for j in range(i + 1, len(columns)):
+                    value = correlation_matrix.iloc[i, j]
+
+                    if pd.notna(value) and abs(value) >= correlation_threshold:
+                        correlation_pairs.append({
+                            "Wavelength 1": columns[i],
+                            "Wavelength 2": columns[j],
+                            "Correlation": round(float(value), 4),
+                            "Relationship": (
+                                "Strong Positive"
+                                if value > 0
+                                else "Strong Negative"
+                            )
+                        })
+
+            pairs_df = pd.DataFrame(
+                correlation_pairs,
+                columns=[
+                    "Wavelength 1",
+                    "Wavelength 2",
+                    "Correlation",
+                    "Relationship"
+                ]
+            )
+
+            if not pairs_df.empty:
+                pairs_df = pairs_df.sort_values(
+                    by="Correlation",
+                    key=lambda values: values.abs(),
+                    ascending=False
+                ).reset_index(drop=True)
+
+                st.dataframe(
+                    pairs_df,
+                    width="stretch"
+                )
+
+                pairs_csv = pairs_df.to_csv(
+                    index=False
+                ).encode("utf-8")
+
+                st.download_button(
+                    label="Download Correlated Wavelength Pairs",
+                    data=pairs_csv,
+                    file_name="highly_correlated_wavelength_pairs.csv",
+                    mime="text/csv",
+                    key="download_correlation_pairs"
+                )
+            else:
+                st.info(
+                    "No wavelength pairs meet the selected correlation threshold."
+                )
+
+            st.info(
+                "Correlation measures the strength and direction of "
+                "relationships between wavelengths. It does not establish "
+                "causation or directly identify crop disease."
+            )
+
+        else:
+            st.warning(
+                "Not enough valid, varying spectral columns for correlation."
+            )
+
+    else:
+        st.info(
+            "Select at least two valid spectral columns with varying values "
+            "to perform correlation analysis."
+        )
     # Statistical analysis
     st.markdown("---")
     st.markdown("## Advanced Spectral Statistics")
@@ -897,6 +1085,7 @@ def render():
         file_name="terraspectra_spectral_analysis_report.csv",
         mime="text/csv"
     )
+
 
 
 
