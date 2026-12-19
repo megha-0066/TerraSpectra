@@ -3,6 +3,8 @@ import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
 from sklearn.ensemble import IsolationForest
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
 
 from app.components.header import render_header, render_hero
 
@@ -1040,6 +1042,212 @@ def render():
             "Select at least two valid spectral columns with varying values "
             "to perform correlation analysis."
         )
+    # PCA-Based Spectral Analysis
+    st.markdown("---")
+    st.markdown("## PCA-Based Spectral Analysis")
+
+    st.write(
+        "Explore spectral patterns using Principal Component Analysis (PCA). "
+        "PCA reduces multiple wavelength measurements into fewer components."
+    )
+
+    pca_region = st.selectbox(
+        "PCA Spectral Region",
+        ["All", "VNIR", "SWIR"],
+        key="pca_region"
+    )
+
+    if pca_region == "VNIR":
+        pca_columns = [
+            col for col in chosen_columns
+            if str(col).upper().startswith("VNIR_")
+        ]
+    elif pca_region == "SWIR":
+        pca_columns = [
+            col for col in chosen_columns
+            if str(col).upper().startswith("SWIR_")
+        ]
+    else:
+        pca_columns = chosen_columns.copy()
+
+    pca_data = df[pca_columns].apply(
+        pd.to_numeric,
+        errors="coerce"
+    ) if pca_columns else pd.DataFrame()
+
+    if not pca_data.empty:
+        pca_data = pca_data.dropna(axis=1, how="all")
+        pca_data = pca_data.loc[
+            :, pca_data.nunique(dropna=True) > 1
+        ]
+
+    if len(pca_data) >= 3 and len(pca_data.columns) >= 2:
+
+        pca_data = pca_data.dropna(axis=0, how="all")
+        pca_data = pca_data.fillna(pca_data.median())
+
+        pca_data = pca_data.dropna(axis=1, how="all")
+
+        if len(pca_data) >= 3 and len(pca_data.columns) >= 2:
+
+            scaler = StandardScaler()
+            scaled_data = scaler.fit_transform(pca_data)
+
+            component_count = min(
+                3,
+                scaled_data.shape[0],
+                scaled_data.shape[1]
+            )
+
+            pca_model = PCA(n_components=component_count)
+            pca_results = pca_model.fit_transform(scaled_data)
+
+            explained_variance = (
+                pca_model.explained_variance_ratio_ * 100
+            )
+
+            st.markdown("### Explained Variance")
+
+            variance_df = pd.DataFrame({
+                "Principal Component": [
+                    f"PC{i + 1}" for i in range(component_count)
+                ],
+                "Explained Variance (%)": explained_variance.round(2)
+            })
+
+            st.dataframe(variance_df, width="stretch")
+
+            cumulative_variance = explained_variance.cumsum()
+
+            st.metric(
+                "Total Variance Explained",
+                f"{cumulative_variance[-1]:.2f}%"
+            )
+
+            pca_output = pd.DataFrame(
+                pca_results,
+                columns=[
+                    f"PC{i + 1}" for i in range(component_count)
+                ]
+            )
+
+            pca_output.insert(
+                0,
+                "Original Row Index",
+                pca_data.index
+            )
+
+            for label_column in ["Sample_ID", "Crop", "Treatment"]:
+                if label_column in df.columns:
+                    pca_output[label_column] = (
+                        df.loc[pca_data.index, label_column].values
+                    )
+
+            st.markdown("### 2D PCA Visualization")
+
+            fig_pca = go.Figure()
+
+            if "Crop" in pca_output.columns:
+                for crop_name in pca_output["Crop"].dropna().unique():
+                    crop_data = pca_output[
+                        pca_output["Crop"] == crop_name
+                    ]
+
+                    fig_pca.add_trace(
+                        go.Scatter(
+                            x=crop_data["PC1"],
+                            y=crop_data["PC2"],
+                            mode="markers",
+                            name=str(crop_name),
+                            text=crop_data.get(
+                                "Sample_ID",
+                                crop_data["Original Row Index"]
+                            ),
+                            hovertemplate=(
+                                "Sample: %{text}<br>"
+                                "PC1: %{x:.3f}<br>"
+                                "PC2: %{y:.3f}<extra></extra>"
+                            )
+                        )
+                    )
+            else:
+                fig_pca.add_trace(
+                    go.Scatter(
+                        x=pca_output["PC1"],
+                        y=pca_output["PC2"],
+                        mode="markers",
+                        text=pca_output["Original Row Index"],
+                        name="Samples"
+                    )
+                )
+
+            fig_pca.update_layout(
+                title="PCA: First Two Principal Components",
+                xaxis_title=f"PC1 ({explained_variance[0]:.2f}% variance)",
+                yaxis_title=f"PC2 ({explained_variance[1]:.2f}% variance)",
+                template="plotly_white",
+                height=550
+            )
+
+            st.plotly_chart(fig_pca, width="stretch")
+
+            if component_count >= 3:
+                st.markdown("### 3D PCA Visualization")
+
+                fig_pca_3d = go.Figure()
+
+                fig_pca_3d.add_trace(
+                    go.Scatter3d(
+                        x=pca_output["PC1"],
+                        y=pca_output["PC2"],
+                        z=pca_output["PC3"],
+                        mode="markers",
+                        marker=dict(size=6),
+                        text=pca_output["Original Row Index"],
+                        name="Samples"
+                    )
+                )
+
+                fig_pca_3d.update_layout(
+                    title="3D PCA Spectral Visualization",
+                    scene=dict(
+                        xaxis_title="PC1",
+                        yaxis_title="PC2",
+                        zaxis_title="PC3"
+                    ),
+                    template="plotly_white",
+                    height=650
+                )
+
+                st.plotly_chart(fig_pca_3d, width="stretch")
+
+            st.markdown("### PCA Results")
+
+            st.dataframe(pca_output.round(4), width="stretch")
+
+            pca_csv = pca_output.to_csv(index=False).encode("utf-8")
+
+            st.download_button(
+                label="Download PCA Results",
+                data=pca_csv,
+                file_name="spectral_pca_results.csv",
+                mime="text/csv",
+                key="download_pca_results"
+            )
+
+            st.info(
+                "PCA identifies patterns and reduces data dimensions. "
+                "It does not directly predict crop disease."
+            )
+
+        else:
+            st.warning("Not enough valid samples or spectral columns for PCA.")
+
+    else:
+        st.info(
+            "PCA requires at least 3 valid samples and 2 varying "
+            "spectral wavelength columns."
+        )
     # Statistical analysis
     st.markdown("---")
     st.markdown("## Advanced Spectral Statistics")
@@ -1085,6 +1293,8 @@ def render():
         file_name="terraspectra_spectral_analysis_report.csv",
         mime="text/csv"
     )
+
+
 
 
 
