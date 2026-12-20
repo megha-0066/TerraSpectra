@@ -4,6 +4,9 @@ import pandas as pd
 import plotly.graph_objects as go
 from sklearn.ensemble import IsolationForest
 from sklearn.decomposition import PCA
+from sklearn.cluster import KMeans
+from scipy.cluster.hierarchy import linkage, dendrogram
+from sklearn.cluster import AgglomerativeClustering
 from sklearn.preprocessing import StandardScaler
 
 from app.components.header import render_header, render_hero
@@ -1248,6 +1251,208 @@ def render():
             "PCA requires at least 3 valid samples and 2 varying "
             "spectral wavelength columns."
         )
+    # K-Means Spectral Clustering
+    st.markdown("---")
+    st.markdown("## Spectral Clustering (K-Means)")
+
+    st.write(
+        "Group crop samples according to similarities in their spectral signatures."
+    )
+
+    cluster_region = st.selectbox(
+        "Select spectral region for clustering",
+        ["All", "VNIR", "SWIR"],
+        key="clustering_region"
+    )
+
+    cluster_columns = chosen_columns.copy()
+
+    if cluster_region == "VNIR":
+        cluster_columns = [
+            col for col in cluster_columns
+            if "VNIR" in col.upper()
+        ]
+    elif cluster_region == "SWIR":
+        cluster_columns = [
+            col for col in cluster_columns
+            if "SWIR" in col.upper()
+        ]
+
+    if len(cluster_columns) < 2:
+        st.warning("At least two spectral columns are required.")
+    else:
+        cluster_data = df[cluster_columns].apply(
+            pd.to_numeric, errors="coerce"
+        )
+
+        cluster_data = cluster_data.dropna(axis=1, how="all")
+        cluster_data = cluster_data.loc[
+            :, cluster_data.nunique(dropna=True) > 1
+        ]
+
+        valid_rows = cluster_data.notna().any(axis=1)
+        cluster_data = cluster_data.loc[valid_rows].copy()
+
+        if cluster_data.shape[0] < 3 or cluster_data.shape[1] < 2:
+            st.warning(
+                "Clustering requires at least 3 valid samples "
+                "and 2 non-constant spectral columns."
+            )
+        else:
+            cluster_data = cluster_data.fillna(
+                cluster_data.median()
+            )
+
+            max_clusters = min(10, cluster_data.shape[0] - 1)
+
+            cluster_count = st.slider(
+                "Number of clusters",
+                min_value=2,
+                max_value=max_clusters,
+                value=min(3, max_clusters),
+                key="kmeans_cluster_count"
+            )
+
+            if st.button(
+                "Run Spectral Clustering",
+                key="run_spectral_clustering"
+            ):
+                scaler = StandardScaler()
+                scaled_data = scaler.fit_transform(cluster_data)
+
+                kmeans = KMeans(
+                    n_clusters=cluster_count,
+                    random_state=42,
+                    n_init=10
+                )
+
+                cluster_labels = kmeans.fit_predict(scaled_data)
+
+                cluster_output = pd.DataFrame({
+                    "Original_Row_Index": cluster_data.index,
+                    "Cluster": cluster_labels
+                })
+
+                for label_column in ["Sample_ID", "Crop", "Treatment"]:
+                    if label_column in df.columns:
+                        cluster_output[label_column] = (
+                            df.loc[cluster_data.index, label_column].values
+                        )
+
+                st.success("Spectral clustering completed!")
+
+                col1, col2 = st.columns(2)
+
+                with col1:
+                    st.metric("Total Samples", len(cluster_output))
+
+                with col2:
+                    st.metric("Number of Clusters", cluster_count)
+
+                st.markdown("### Cluster Distribution")
+
+                distribution = (
+                    cluster_output["Cluster"]
+                    .value_counts()
+                    .sort_index()
+                    .reset_index()
+                )
+
+                distribution.columns = ["Cluster", "Sample Count"]
+
+                st.dataframe(
+                    distribution,
+                    width="stretch",
+                    hide_index=True
+                )
+
+                fig_cluster = go.Figure()
+
+                for cluster_id in sorted(cluster_output["Cluster"].unique()):
+                    cluster_mask = cluster_labels == cluster_id
+
+                    fig_cluster.add_trace(
+                        go.Scatter(
+                            x=scaled_data[cluster_mask, 0],
+                            y=scaled_data[cluster_mask, 1],
+                            mode="markers",
+                            name=f"Cluster {cluster_id}",
+                            text=cluster_output.loc[
+                                cluster_mask, "Sample_ID"
+                            ] if "Sample_ID" in cluster_output.columns
+                            else None,
+                            marker=dict(size=10)
+                        )
+                    )
+
+                fig_cluster.update_layout(
+                    title="K-Means Spectral Clusters",
+                    xaxis_title="Standardized Spectral Feature 1",
+                    yaxis_title="Standardized Spectral Feature 2",
+                    template="plotly_white"
+                )
+
+                st.plotly_chart(
+                    fig_cluster,
+                    width="stretch"
+                )
+
+                st.markdown("### PCA-Based Cluster Visualization")
+
+                pca_cluster = PCA(n_components=2)
+                pca_coordinates = pca_cluster.fit_transform(scaled_data)
+
+                fig_pca_cluster = go.Figure()
+
+                for cluster_id in sorted(
+                    cluster_output["Cluster"].unique()
+                ):
+                    cluster_mask = cluster_labels == cluster_id
+
+                    fig_pca_cluster.add_trace(
+                        go.Scatter(
+                            x=pca_coordinates[cluster_mask, 0],
+                            y=pca_coordinates[cluster_mask, 1],
+                            mode="markers",
+                            name=f"Cluster {cluster_id}",
+                            marker=dict(size=10)
+                        )
+                    )
+
+                fig_pca_cluster.update_layout(
+                    title="PCA Visualization of Spectral Clusters",
+                    xaxis_title="Principal Component 1",
+                    yaxis_title="Principal Component 2",
+                    template="plotly_white"
+                )
+
+                st.plotly_chart(
+                    fig_pca_cluster,
+                    width="stretch"
+                )
+
+                st.markdown("### Clustering Results")
+
+                st.dataframe(
+                    cluster_output,
+                    width="stretch",
+                    hide_index=True
+                )
+
+                csv_data = cluster_output.to_csv(index=False).encode("utf-8")
+
+                st.download_button(
+                    "Download Clustering Results CSV",
+                    data=csv_data,
+                    file_name="spectral_clustering_results.csv",
+                    mime="text/csv",
+                    key="download_clustering_results"
+                )
+
+                st.caption(
+                    "Note: Clusters represent spectral similarity, "
+                    "not confirmed crop disease classifications."
+                )
     # Statistical analysis
     st.markdown("---")
     st.markdown("## Advanced Spectral Statistics")
@@ -1293,6 +1498,9 @@ def render():
         file_name="terraspectra_spectral_analysis_report.csv",
         mime="text/csv"
     )
+
+
+
 
 
 
