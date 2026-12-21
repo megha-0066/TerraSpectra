@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 from sklearn.ensemble import IsolationForest
 from sklearn.decomposition import PCA
 from sklearn.cluster import KMeans
+from sklearn.cluster import DBSCAN
 from scipy.cluster.hierarchy import linkage, dendrogram
 from sklearn.cluster import AgglomerativeClustering
 from sklearn.preprocessing import StandardScaler
@@ -1498,6 +1499,7 @@ def render():
         file_name="terraspectra_spectral_analysis_report.csv",
         mime="text/csv"
     )
+
 
 
 
